@@ -632,35 +632,50 @@
   }
   // Compare and write in one exclusive critical section across browser tabs.
   // A readwrite IndexedDB transaction provides the fallback for non-secure origins.
-  function lockWrite(key, task) {
-    if (navigator.locks?.request)
-      return navigator.locks.request("signalworks.facility/" + key, task);
-    return new Promise((resolve, reject) => {
-      const open = indexedDB.open("signalworks.facility-write-lock", 1);
-      open.onupgradeneeded = () => open.result.createObjectStore("mutex");
-      open.onerror = () => reject(open.error);
-      open.onsuccess = () => {
-        const db = open.result,
-          tx = db.transaction("mutex", "readwrite");
-        let value, error;
-        tx.objectStore("mutex").get(key).onsuccess = () => {
-          try {
-            value = task();
-          } catch (e) {
-            error = e;
-            tx.abort();
-          }
+  function storedRevision(raw) {
+    try {
+      return JSON.parse(raw || "null")?.writeId || null;
+    } catch {
+      return null;
+    }
+  }
+  function lockWrite(key, task, revision) {
+    const transaction = () =>
+      new Promise((resolve, reject) => {
+        const open = indexedDB.open("signalworks.facility-write-lock", 1);
+        open.onupgradeneeded = () => open.result.createObjectStore("mutex");
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result,
+            tx = db.transaction("mutex", "readwrite");
+          let value, error;
+          const store = tx.objectStore("mutex"),
+            get = store.get(key);
+          get.onsuccess = () => {
+            try {
+              value = task(get.result || null);
+              if (value === true && revision) store.put(revision, key);
+            } catch (e) {
+              error = e;
+              tx.abort();
+            }
+          };
+          tx.oncomplete = () => {
+            db.close();
+            resolve(value);
+          };
+          tx.onabort = () => {
+            db.close();
+            reject(error || tx.error);
+          };
         };
-        tx.oncomplete = () => {
-          db.close();
-          resolve(value);
-        };
-        tx.onabort = () => {
-          db.close();
-          reject(error || tx.error);
-        };
-      };
-    });
+      });
+    if (navigator.locks?.request) {
+      return navigator.locks.request("signalworks.facility/" + key, () =>
+        typeof indexedDB === "undefined" ? task(null) : transaction(),
+      );
+    }
+    return transaction();
   }
   function mount(root, options = {}) {
     if (!root || typeof root.replaceChildren !== "function")
@@ -675,7 +690,8 @@
     let stale = false,
       epoch = 0,
       pending = Promise.resolve(),
-      writes = 0;
+      writes = 0,
+      adoptedRevision = null;
     const shell = document.createElement("section");
     shell.className = "fs-work";
     shell.setAttribute("aria-label", "Facility services workbench");
@@ -731,6 +747,20 @@
         epoch++;
         base = latest;
         state = decode(options, latest);
+        adoptedRevision = null;
+        if (!storedRevision(latest)) {
+          // An explicit reload can adopt an externally cleared or legacy record.
+          const generation = epoch;
+          pending = pending
+            .then(() =>
+              lockWrite(key, (revision) => {
+                if (generation === epoch && rawSnapshot(key) === latest)
+                  adoptedRevision = revision;
+                return false;
+              }),
+            )
+            .catch(() => {});
+        }
         stale = false;
         saved = latest !== null ? true : null;
       }
@@ -738,7 +768,12 @@
     }
     function persist(notify = true) {
       if (readonly || stale) return;
-      const next = JSON.stringify(state),
+      const previousData = JSON.stringify(state);
+      const writeId =
+        typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
+      const next = JSON.stringify({ ...state, writeId }),
         generation = epoch,
         report = summary(state, false);
       if (base === undefined) {
@@ -749,18 +784,32 @@
       writes++;
       pending = pending
         .then(() =>
-          lockWrite(key, () => {
-            if (generation !== epoch || stale) return false;
-            if (localStorage.getItem(key) !== base) {
-              freeze();
-              return false;
-            }
-            if (next === base) return false;
-            localStorage.setItem(key, next);
-            base = next;
-            saved = true;
-            return true;
-          }),
+          lockWrite(
+            key,
+            (revision) => {
+              if (generation !== epoch || stale) return false;
+              if (
+                localStorage.getItem(key) !== base ||
+                (revision &&
+                  revision !== storedRevision(base) &&
+                  revision !== adoptedRevision)
+              ) {
+                freeze();
+                return false;
+              }
+              if (
+                base !== null &&
+                previousData === JSON.stringify(decode(options, base))
+              )
+                return false;
+              localStorage.setItem(key, next);
+              base = next;
+              adoptedRevision = null;
+              saved = true;
+              return true;
+            },
+            writeId,
+          ),
         )
         .then(
           (changed) => {
@@ -772,7 +821,9 @@
             if (!disposed) {
               saveStatus.textContent = "Saved in this browser.";
               if (notify && typeof options.onChange === "function")
-                options.onChange(report);
+                queueMicrotask(() => {
+                  if (!disposed) options.onChange(report);
+                });
             }
           },
           () => {
