@@ -1,5 +1,7 @@
 # open-industrial-automation handoff
 
+The plant overview and study reader link to the [ten-stage practice course](https://industrial-systems-academy.pages.dev/stage-lessons.html). It opens the companion 3D academy, where each lesson leads to the equipment and controls used for its exercise.
+
 The plant overview links to `study/index.html`. The static build copies the lesson and its media from `simulator/study/` to `dist/study/`. The service worker treats this directory as an independent route. Lesson return links use `../index.html#plant` or another existing simulator route such as `#production` or `#control`.
 
 The plant facility controls connect raw-lot selection and water-service readiness to simulated process behaviour. The separate `facility-services/` browser workbench covers synthetic building-services commissioning. Preserve its independent-page routing in the migration service worker. Test the plant transitions and endpoint handover paths before publishing.

@@ -1,5 +1,7 @@
 # Potato plant digital twin
 
+The plant overview and study reader link to the [ten-stage practice course](https://industrial-systems-academy.pages.dev/stage-lessons.html). It opens the companion 3D academy, where each lesson leads to the equipment and controls used for its exercise.
+
 Choose **Read or watch the plant lesson** on the plant overview for the reading and captioned video. [Open the lesson](https://sajeevanveeriah.github.io/open-industrial-automation/study/index.html).
 
 The [facility services workbench](https://sajeevanveeriah.github.io/open-industrial-automation/facility-services/) covers fictional patching, endpoint power and service handover across staff, storage, production and water-service areas. Return to the plant to exercise raw-lot release and process-service availability. These are training assumptions and independent layouts.
