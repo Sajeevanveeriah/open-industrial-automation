@@ -229,3 +229,78 @@ test('operator can release E-stop, reset, and resume without clearing other trip
  for(const role of ['instructor','operator','engineer']){const s=operating();ok(s,'role',{id:role});ok(s,'estop');assert.ok(Object.values(s.loops).every(l=>l.output===0));assert.equal(s.utilities.thermalKW,0);no(s,'resetTrip');ok(s,'releaseEstop');assert.equal(s.mode,'TRIPPED');assert.equal(s.faults.includes('estop'),false);ok(s,'resetTrip');assert.equal(s.mode,'HELD');ok(s,'resume');advance(s,60);assert.equal(s.mode,'RUNNING');assertPlant(s);assert.deepEqual(importRun(exportRun(s)),s);}
  const s=operating();ok(s,'fault',{id:'power-loss'});ok(s,'estop');ok(s,'releaseEstop');assert.ok(s.faults.includes('power-loss'));no(s,'resetTrip');assert.equal(s.mode,'TRIPPED');
 });
+
+test('released store lot feeds intake and both wash services preserve held material', () => {
+  const s = operating(), wash = s.stages.find(stage => stage.id === 'wash');
+  ok(s, 'receive', {source:'Training store lot',kg:25000,dryMatter:21,sugar:0.12});
+  const lot = s.rawLots.at(-1), original = lot.kg;
+  no(s, 'transferRaw', {id:lot.id});
+  ok(s, 'approveRaw', {id:lot.id});
+  ok(s, 'transferRaw', {id:lot.id});
+  advance(s, 100);
+  assert.ok(lot.kg < original);
+  assert.ok(s.stages.some(stage => stage.queue.some(packet => packet.rawLotId === lot.id)));
+  for (const id of ['water-low','wash-return-blocked']) {
+    ok(s, 'fault', {id});
+    const fed = s.ledger.rawFedKg, processed = wash.processedKg, remaining = lot.kg;
+    advance(s, 60);
+    assert.equal(s.ledger.rawFedKg, fed);
+    assert.equal(wash.processedKg, processed);
+    assert.equal(lot.kg, remaining);
+    assert.equal(wash.flowKgS, 0);
+    ok(s, 'clearFault', {id});
+    advance(s, 60);
+    assert.ok(wash.processedKg > processed);
+    assert.ok(lot.kg < remaining);
+    assertPlant(s);
+  }
+  const restored = importRun(exportRun(s));
+  assert.equal(restored.intakeLotId, lot.id);
+  assert.equal(restored.ledger.rawFedKg, s.ledger.rawFedKg);
+  ok(s, 'recall', {id:lot.id});
+  const stoppedAt = s.ledger.rawFedKg;
+  advance(s, 30);
+  assert.equal(s.ledger.rawFedKg, stoppedAt);
+  ok(s, 'transferRaw', {id:'auto'});
+  assert.equal(s.intakeLotId, null);
+  advance(s, 30);
+  assert.ok(s.ledger.rawFedKg > stoppedAt);
+});
+
+
+test('a blocked wash discharge inhibits the first demand scan and retains the sanitation phase', () => {
+  const running = operating();
+  const wash = running.stages.find(stage => stage.id === 'wash');
+  assert.ok(wash.flowKgS > 0);
+  const before = running.ww.inM3;
+  ok(running, 'fault', {id:'wash-return-blocked'});
+  advance(running, 1);
+  assert.equal(wash.flowKgS, 0);
+  assert.equal(running.utilities.waterRateM3H, 0);
+  assert.equal(running.ww.inM3, before);
+  ok(running, 'clearFault', {id:'wash-return-blocked'});
+  advance(running, 2);
+  assert.ok(running.utilities.waterRateM3H > 0);
+  assert.ok(running.ww.inM3 > before);
+  assertPlant(running);
+
+  const cleaning = createPlant();
+  ok(cleaning, 'clean');
+  advance(cleaning, 10);
+  const {phase,elapsed} = cleaning.clean;
+  const used = cleaning.utilities.waterUsedM3, effluent = cleaning.ww.inM3;
+  ok(cleaning, 'fault', {id:'wash-return-blocked'});
+  advance(cleaning, 90);
+  assert.equal(cleaning.mode, 'CLEANING');
+  assert.equal(cleaning.clean.phase, phase);
+  assert.equal(cleaning.clean.elapsed, elapsed);
+  assert.equal(cleaning.utilities.waterUsedM3, used);
+  assert.equal(cleaning.ww.inM3, effluent);
+  ok(cleaning, 'clearFault', {id:'wash-return-blocked'});
+  advance(cleaning, 1);
+  assert.equal(cleaning.clean.phase, phase);
+  assert.equal(cleaning.clean.elapsed, elapsed + 1);
+  assert.ok(cleaning.utilities.waterUsedM3 > used);
+  assert.ok(cleaning.ww.inM3 > effluent);
+  assertPlant(cleaning);
+});

@@ -1,5 +1,7 @@
 # open-industrial-automation handoff
 
+The plant facility controls connect raw-lot selection and water-service readiness to simulated process behaviour. The separate `facility-services/` browser workbench covers synthetic building-services commissioning. Preserve its independent-page routing in the migration service worker. Test the plant transitions and endpoint handover paths before publishing.
+
 Develop the browser and Windows engineering workshop alongside the potato-process simulation.
 
 ## 2026-11-15 revision - Voltwyn Factory Floor Proving Ground

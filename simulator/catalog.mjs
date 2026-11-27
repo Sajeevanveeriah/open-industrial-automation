@@ -40,6 +40,7 @@ export const FAULTS = [
  {id:'sensor-drift',name:'Blancher sensor bias',unit:'blanch',severity:'HIGH',effect:'Add +12 deg C feedback bias; controller action changes the actual bath temperature.'},
  {id:'sorter-rejects',name:'Optical reject surge',unit:'sort',severity:'MEDIUM',effect:'Increase optical rejection from 1.5% to 20% of incoming mass.'},
  {id:'metal-detect',name:'Foreign-body challenge failure',unit:'inspect',severity:'HIGH',effect:'Mark affected product for quality hold; detector challenge cannot pass.'},
+ {id:'wash-return-blocked',name:'Wash discharge route unavailable',unit:'wash',severity:'HIGH',effect:'Hold raw feed and wash transfer while the wash discharge route to equalisation is unavailable.'},
  {id:'wastewater-high',name:'Wastewater treatment outage',unit:'wash',severity:'HIGH',effect:'Stop treatment outflow. Equalisation volume rises and inhibits new feed near capacity.'},
  {id:'comms-loss',name:'Supervisory gateway outage',unit:'gateway',severity:'HIGH',effect:'Freeze gateway samples and reject supervisory writes while local control continues.'},
  {id:'erp-offline',name:'ERP interface unavailable',unit:'erp',severity:'MEDIUM',effect:'Retain events in a retryable local outbox. Replay delivery is idempotent.'},

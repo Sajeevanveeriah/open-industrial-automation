@@ -1,5 +1,7 @@
 # Potato plant digital twin
 
+The [facility services workbench](https://sajeevanveeriah.github.io/open-industrial-automation/facility-services/) covers fictional patching, endpoint power and service handover across staff, storage, production and water-service areas. Return to the plant to exercise raw-lot release and process-service availability. These are training assumptions and independent layouts.
+
 A browser simulation of the complete potato material journey for independent Farm Frites Dooen engineering review. The plant opens at the existing root URL. Choose **Engineering workshop** in its navigation to build a packaging cell.
 
 ## Voltwyn Factory Floor Proving Ground

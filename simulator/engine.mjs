@@ -18,8 +18,10 @@ function recipeIssue(s,p){
 const stageFor = (s,id) => s.stages.find(x => x.id === id);
 const faultFor = id => FAULTS.find(x => x.id === id);
 const has = (s,id) => s.faults.includes(id);
+const washRouteOpen = s => !has(s,'water-low') && !has(s,'wash-return-blocked');
 const wip = s => s.stages.reduce((n,x) => n + x.massKg,0);
-const rawAvailable = s => s.rawLots.find(x => x.grade === 'RELEASED' && !x.recalled && x.kg > 1e-6);
+const rawEligible = lot => lot && lot.grade === 'RELEASED' && !lot.recalled && lot.kg > 1e-6;
+export const rawIntakeLot = s => s.rawLots.find(lot => (!s.intakeLotId || lot.id === s.intakeLotId) && rawEligible(lot));
 const queuedOrder = s => s.orders.find(x => x.status === 'QUEUED' && x.recipe === s.activeRecipe);
 const activeOrder = s => s.orders.find(x => x.id === s.activeOrderId);
 const thermalReady = s => Object.values(s.loops).every(l=>Math.abs(l.pv-l.sp)<4);
@@ -27,13 +29,13 @@ const no = reason => ({ok:false,reason});
 const yes = reason => ({ok:true,reason});
 const roles = ['instructor','operator','engineer','quality','maintenance','reviewer'];
 const permissions = {
- operator:['start','stop','hold','resume','drain','estop','releaseEstop','resetTrip','ack','receive','order','selectRecipe','dispatch','reconcile'],
+ operator:['start','stop','hold','resume','drain','estop','releaseEstop','resetTrip','ack','receive','transferRaw','order','selectRecipe','dispatch','reconcile'],
  engineer:['authorRecipe','start','stop','hold','resume','drain','estop','releaseEstop','resetTrip','ack','feed','setpoint','tune','speed','selectRecipe','reconcile'],
  quality:['ack','sample','challenge','release','reject','approveRaw','rejectRaw','recall','hold','estop'],
  maintenance:['ack','hold','estop','isolate','unisolate','repair','clean','restock'],
  reviewer:[]
 };
-const commandNames = new Set(['authorRecipe','system','role','start','stop','hold','resume','drain','estop','releaseEstop','resetTrip','ack','receive','order','selectRecipe','dispatch','reconcile','feed','setpoint','tune','speed','sample','challenge','release','reject','approveRaw','rejectRaw','recall','isolate','unisolate','repair','clean','restock','fault','clearFault']);
+const commandNames = new Set(['authorRecipe','system','role','start','stop','hold','resume','drain','estop','releaseEstop','resetTrip','ack','receive','transferRaw','order','selectRecipe','dispatch','reconcile','feed','setpoint','tune','speed','sample','challenge','release','reject','approveRaw','rejectRaw','recall','isolate','unisolate','repair','clean','restock','fault','clearFault']);
 
 function event(s, kind, message, details = {}) {
   const item = {id:`EV-${++s.counters.event}`,at:s.time,kind,message,details};
@@ -87,7 +89,7 @@ function updateAlarms(s) {
   for(const r of s.systems.robots)alarm(s,r.id+'-robot',r.latched,r.stage,'HIGH',r.name+': remove fault, hold line and reset robot');
   alarm(s,'plc-watchdog',!s.systems.plcRun||s.systems.watchdog,'PLC','HIGH','PLC stopped or communication watchdog expired');
   for (const f of FAULTS) alarm(s,f.id,has(s,f.id),f.unit,f.severity,f.effect);
-  alarm(s,'raw-starved',s.mode === 'RUNNING' && !rawAvailable(s),'intake','HIGH','No released raw material available');
+  alarm(s,'raw-starved',s.mode === 'RUNNING' && !rawIntakeLot(s),'intake','HIGH',s.intakeLotId?'Selected raw lot has no eligible stock remaining':'No released raw material available');
   alarm(s,'water-tank-low',s.utilities.waterM3 < 5,'wash','HIGH','Process water inventory is low');
   alarm(s,'ww-level-high',s.ww.volumeM3 > 225,'wastewater','HIGH','Equalisation volume is constraining intake');
   alarm(s,'oil-low',s.stores.oilKg < 500,'fry','HIGH','Fresh-oil inventory is low');
@@ -132,13 +134,13 @@ export function permissives(s) {
   return [
     {id:'controller',ok:s.systems.plcRun&&!s.systems.watchdog&&s.systems.nodes.find(n=>n.id==='REMOTE-IO').online,reason:'PLC running and field I/O network available'},
     {id:'trip',ok:!s.faults.some(id => faultFor(id)?.severity === 'TRIP') && s.loops.fry.pv <= 200,reason:'No active protective trip'},
-    {id:'raw',ok:Boolean(rawAvailable(s)),reason:'At least one released raw lot'},
+    {id:'raw',ok:Boolean(rawIntakeLot(s)),reason:s.intakeLotId?'Selected intake lot has released stock':'At least one released raw lot'},
     {id:'order',ok:Boolean(activeOrder(s) || queuedOrder(s)),reason:'Compatible active or queued campaign'},
     {id:'water',ok:s.utilities.waterM3 >= 5 && !has(s,'water-low'),reason:'Process water available'},
     {id:'steam',ok:!has(s,'steam-low'),reason:'Steam supply available'},
     {id:'air',ok:!has(s,'air-low'),reason:'Compressed air available'},
     {id:'isolation',ok:s.stages.every(x => !x.isolated),reason:'All equipment released from maintenance isolation'},
-    {id:'wastewater',ok:s.ww.volumeM3 < 235,reason:'Wastewater equalisation has capacity'},
+    {id:'wastewater',ok:s.ww.volumeM3 < 235 && !has(s,'wash-return-blocked'),reason:'Wash discharge route open and equalisation has capacity'},
     {id:'cold',ok:!has(s,'freezer-loss'),reason:'Refrigeration supply available'}
   ];
 }
@@ -153,6 +155,10 @@ function validateCommand(s,type,p) {
   if (has(s,'comms-loss') && !['fault','clearFault','role','estop','releaseEstop','reconcile'].includes(type)) return 'Supervisory gateway is unavailable; use the instructor to restore it';
   const st = stageFor(s,p.id), lot = s.finishedLots.find(x => x.id === p.id), raw = s.rawLots.find(x => x.id === p.id);
   switch (type) {
+    case 'transferRaw':
+      if (p.id === 'auto') return s.intakeLotId ? null : 'Automatic lot selection is already in use';
+      if (!rawEligible(raw)) return 'Transfer requires a released raw lot with remaining stock';
+      return s.intakeLotId === p.id ? 'This lot is already selected for intake' : null;
     case 'start': {
       if (s.mode !== 'STOPPED') return 'Start requires STOPPED';
       if (s.clean.restartRequired || (!activeOrder(s) && s.clean.state !== 'CLEAN')) return 'Complete line sanitation before a new campaign';
@@ -272,6 +278,10 @@ export function act(s,type,payload = {}) {
       const r={id:`SIM-RAW-${String(++s.counters.raw).padStart(3,'0')}`,source:p.source.trim(),kg:p.kg,dryMatter:p.dryMatter,sugar:p.sugar,grade:'HOLD',receivedAt:s.time};
       s.rawLots.push(r);s.ledger.receivedRawKg+=p.kg;transmit(s,'RECEIPT',{id:r.id,kg:p.kg});break;
     }
+    case 'transferRaw':
+      s.intakeLotId=p.id==='auto'?null:p.id;
+      event(s,'INTAKE',s.intakeLotId?'Released raw lot selected for physical intake':'Automatic released-lot selection restored',{lotId:s.intakeLotId});
+      break;
     case 'approveRaw':raw.grade='RELEASED';break;
     case 'rejectRaw':s.ledger.rawRejectedKg+=raw.kg;raw.kg=0;raw.grade='REJECTED';break;
     case 'order': {
@@ -338,7 +348,7 @@ function finishedPacket(s,p) {
 function stageBlocked(s,st) {
   if(st.isolated)return 'ISOLATED';
   if(systemBlock(s,st.id))return 'CONTROL';
-  const ids={wash:['water-low'],peel:['steam-low'],cut:['conveyor-jam'],pack:['pack-film','air-low']};
+  const ids={wash:['water-low','wash-return-blocked'],peel:['steam-low'],cut:['conveyor-jam'],pack:['pack-film','air-low']};
   if((ids[st.id]||[]).some(id=>has(s,id)))return 'FAULT';
   if(st.id==='wash'&&(s.utilities.waterM3<1||s.ww.volumeM3>245))return 'UTILITY';
   if(st.id==='fry'&&s.stores.oilKg<1)return 'CONSUMABLE';
@@ -390,8 +400,8 @@ function feed(s) {
     if(next){order.status='DRAINING';s.activeOrderId=next.id;next.status='ACTIVE';order=next;}
     else {setMode(s,'DRAINING','Campaign raw allocation completed');return;}
   }
-  if(s.ww.volumeM3>235||s.utilities.waterM3<5||has(s,'water-low')||has(s,'steam-low')||has(s,'freezer-loss')||s.stages.some(x=>x.isolated))return;
-  const raw=rawAvailable(s),st=s.stages[0];if(!raw)return;
+  if(s.ww.volumeM3>235||s.utilities.waterM3<5||has(s,'wash-return-blocked')||has(s,'water-low')||has(s,'steam-low')||has(s,'freezer-loss')||s.stages.some(x=>x.isolated))return;
+  const raw=rawIntakeLot(s),st=s.stages[0];if(!raw)return;
   const kg=Math.min(s.feedKgH/3600,st.capacityKgH*st.speed/3600,Math.max(0,st.bufferKg-st.massKg),raw.kg,order.targetRawKg-order.rawFedKg);
   if(kg<=1e-8)return;
   const p={water:kg*(1-raw.dryMatter/100),dry:kg*raw.dryMatter/100,oil:0,coat:0,tempC:15,rawLotId:raw.id,orderId:order.id,recipe:order.recipe,sugar:raw.sugar,holdReasons:[],entered:s.time,ready:0};
@@ -413,7 +423,7 @@ function utilityStep(s) {
   const cleaningWater=s.mode==='CLEANING'?(CLEAN_PHASES[s.clean.phase]?.waterM3H||0)/3600:0;
   const washDemand=stageFor(s,'wash').flowKgS*0.0018;
   // Treatment is a separate conserved volume and COD balance, not a display-only utility.
-  const requested=powered&&!has(s,'water-low')?(washDemand+cleaningWater):0;
+  const requested=powered&&washRouteOpen(s)?(washDemand+cleaningWater):0;
   const use=Math.min(requested,u.waterM3,Math.max(0,(s.ww.capacityM3-s.ww.volumeM3)/0.9));
   u.waterM3-=use;u.waterUsedM3+=use;u.waterRateM3H=use*3600;
   const incoming=use*0.9,cod=incoming*3;
@@ -442,7 +452,7 @@ function utilityStep(s) {
 function sanitationStep(s) {
   if(s.mode!=='CLEANING')return;
   const phase=CLEAN_PHASES[s.clean.phase];
-  const ready=!has(s,'power-loss')&&!has(s,'water-low')&&!has(s,'steam-low')&&s.utilities.waterM3>5&&s.ww.volumeM3<235;
+  const ready=!has(s,'power-loss')&&washRouteOpen(s)&&!has(s,'steam-low')&&s.utilities.waterM3>5&&s.ww.volumeM3<235;
   s.clean.reason=ready?phase.method:'Paused: restore utilities and wastewater capacity';
   if(!ready)return;
   s.clean.elapsed++;
