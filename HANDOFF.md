@@ -8,6 +8,12 @@ The plant facility controls connect raw-lot selection and water-service readines
 
 Develop the browser and Windows engineering workshop alongside the potato-process simulation.
 
+## Windows build dependencies, 12 December 2026
+
+The `fix/windows-dependency-advisories-20261212` branch upgrades cross-spawn to 7.1.2 and tar to 7.5.24 in the Windows lockfile. Two of the 20 confirmed advisory ranges no longer match. The remaining 18 are in tar and minimatch. The published Electron Builder 26 releases do not accept the required major upgrades; [electron-builder issue #10683](https://github.com/electron-userland/electron-builder/issues/10683) tracks that work. The Windows npm audit still reports one high and eleven moderate findings. No Electron runtime, simulation or control code changed.
+
+The local source check, static build and all 213 delivery, simulation and workshop tests passed. The Windows tests passed six checks and skipped the optional FreeCAD conversion. Separate fixtures checked successful spawning, a missing executable and reading an archive entry with the upgraded packages. The Electron and NSIS binaries were not downloaded, so no native window or installer was tested. No external simulator or controller was used.
+
 ## 2026-11-15 revision - Voltwyn Factory Floor Proving Ground
 
 The plant overview and navigation link to `proving-ground/index.html`. The original plant and workshop remain available. The build copies static assets to `dist/`; the new scene imports the bundled Three.js. The service worker permits the new independent route.
@@ -46,7 +52,3 @@ Local commands declared in [package.json](package.json): `npm run test`, `npm ru
 Start with [.github/workflows/ci.yml](.github/workflows/ci.yml) for hosted check definitions. Confirm the run belongs to the commit under review.
 
 At the source revision, GitHub reported pending across 3 check or status entries. [View checks](https://github.com/Sajeevanveeriah/open-industrial-automation/commit/e196d09ba7d8e7c13c532f3e324fa1d5ed4696fb/checks).
-
-## Next handoff
-
-When pausing, replace the dated snapshot with the active branch or revision, what changed, the checks actually run and their results, and the first unfinished action. Record any blocker or decision the next person needs. Keep private data and credentials out of this file.

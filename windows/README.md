@@ -45,6 +45,8 @@ NVIDIA Kit and FreeCAD are not redistributed. Their use requires a separate inst
 
 ## Verification
 
+`npm ci --ignore-scripts` followed by `npm test` runs the Node-based Windows tests without downloading the Electron executable. It does not exercise the native window or create the NSIS installer.
+
 `npm test` checks local file handling and external recording validation. Set `OIA_FREECAD_TEST=1` on a host with FreeCAD 1.x to include actual STEP conversion. `node verify.cjs "<installed executable>"` checks the installed application using Playwright, including offline launch, save/reopen, CAD and SQL. Native file picker choices are supplied by the test harness; normal file operations and the shared validation code execute.
 
 
