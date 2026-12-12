@@ -9,6 +9,23 @@ test('published root opens potato with resolvable assets',async()=>{
  for(const m of app.matchAll(/from '(\.\/[^']+)'/g))await access(resolve('dist',m[1].split('?')[0]));
  assert.doesNotMatch(app,/Open original OIA suite/);assert.match(app,/spatial\.mjs\?v=[a-f0-9]{12}/);
 });
+test('production analysis returns to the plant and the classic workshop', async () => {
+  const page = await readFile('dist/workshop/production/index.html', 'utf8');
+  const links = [...page.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)];
+  const root = new URL('https://example.test/open-industrial-automation/');
+  const base = new URL('workshop/production/index.html', root);
+  for (const [label, target] of [
+    ['Reference plant', 'index.html#plant'],
+    ['Engineering workshop', 'workshop/classic.html'],
+  ]) {
+    const link = links.find(([, , text]) => text === label);
+    assert.ok(link, label);
+    const url = new URL(link[1], base);
+    assert.equal(url.href, new URL(target, root).href);
+    await access(resolve('dist', url.pathname.slice(root.pathname.length)));
+  }
+});
+
 test('retired application and installers are absent; old bookmarks redirect',async()=>{
  for(const path of ['web','desktop','dist/model.json','dist/suite/model.json','.github/workflows/desktop.yml','.github/workflows/release.yml'])await assert.rejects(access(path));
  for(const path of ['potato','suite','products/operations','suite/products/operations','demo','studio'])assert.match(await readFile(`dist/${path}/index.html`,'utf8'),/http-equiv="refresh".*potato-systems-10#plant/);
