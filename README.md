@@ -1,5 +1,7 @@
 # Potato plant digital twin
 
+From [Production analysis](https://sajeevanveeriah.github.io/open-industrial-automation/workshop/production/index.html), choose **Reference plant** for the plant overview or **Engineering workshop** for the classic workshop.
+
 The plant overview and study reader link to the [ten-stage practice course](https://industrial-systems-academy.pages.dev/stage-lessons.html). It opens the companion 3D academy, where each lesson leads to the equipment and controls used for its exercise.
 
 Choose **Read or watch the plant lesson** on the plant overview for the reading and captioned video. [Open the lesson](https://sajeevanveeriah.github.io/open-industrial-automation/study/index.html).

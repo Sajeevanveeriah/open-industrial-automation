@@ -1,5 +1,7 @@
 # open-industrial-automation handoff
 
+The production analysis page linked to a missing file at the site root. Its Reference plant link now opens the plant overview. Engineering workshop still opens the classic workshop. The delivery test checks both links below the site prefix and verifies that the two pages exist in the build.
+
 The plant overview and study reader link to the [ten-stage practice course](https://industrial-systems-academy.pages.dev/stage-lessons.html). It opens the companion 3D academy, where each lesson leads to the equipment and controls used for its exercise.
 
 The plant overview links to `study/index.html`. The static build copies the lesson and its media from `simulator/study/` to `dist/study/`. The service worker treats this directory as an independent route. Lesson return links use `../index.html#plant` or another existing simulator route such as `#production` or `#control`.
