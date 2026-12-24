@@ -114,6 +114,8 @@ npm start --prefix windows
 npm run package --prefix windows
 ```
 
+Audit both dependency trees from the repository root with `npm audit` and `npm audit --prefix windows`. The Windows build pins patched versions of tar, minimatch and semver. Keep the overrides scoped to affected versions so older tools retain their compatible APIs.
+
 The installer is written to `windows/release/`. The application loads its packaged site without a server. Use the native project controls to move a workshop project between editions. The packaging cell and original reference factory have distinct save formats.
 
 ## Third-party CAD components
