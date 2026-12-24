@@ -2,6 +2,8 @@
 
 The production analysis page linked to a missing file at the site root. Its Reference plant link now opens the plant overview. Engineering workshop still opens the classic workshop. The delivery test checks both links below the site prefix and verifies that the two pages exist in the build.
 
+24 December 2026: Updated the Vite development server and patched the Windows packaging dependencies. Both npm audits returned zero findings. Before removing an override, verify the resolved versions in the Windows lockfile, rerun the Windows tests and check the clean-install workflow on the pull request.
+
 The plant overview and study reader link to the [ten-stage practice course](https://industrial-systems-academy.pages.dev/stage-lessons.html). It opens the companion 3D academy, where each lesson leads to the equipment and controls used for its exercise.
 
 The plant overview links to `study/index.html`. The static build copies the lesson and its media from `simulator/study/` to `dist/study/`. The service worker treats this directory as an independent route. Lesson return links use `../index.html#plant` or another existing simulator route such as `#production` or `#control`.
